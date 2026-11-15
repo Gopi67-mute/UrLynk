@@ -1,13 +1,12 @@
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
-import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useRef, useState, type ComponentRef } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,10 +18,13 @@ import { Icon } from "@/components/icon";
 import { PlacementBadge } from "@/components/member-card";
 import { OfflineWriteBlock } from "@/components/offline-block";
 import { Skeleton } from "@/components/skeleton";
-import { FieldShell, TextField } from "@/components/text-field";
+import { FieldShell, TextField, type TextFieldProps } from "@/components/text-field";
 import { useCreateMember, useMember } from "@/hooks/use-members";
 import { useIsOnline } from "@/lib/connectivity";
+import { useKeyboardInset } from "@/lib/keyboard-inset";
+import { footerSafeAreaInset, keyboardPadding } from "@/lib/keyboard-state";
 import { formatIsoDate, initialsFor, toIsoDate } from "@/lib/names";
+import { goBack, openCreatedMember } from "@/lib/navigation";
 import {
   colors,
   componentTokens,
@@ -33,6 +35,12 @@ import {
   statusColors,
   typography,
 } from "@/theme";
+import {
+  ADD_MEMBER_FIELD_ORDER,
+  nextField,
+  returnKeyFor,
+  type AddMemberField,
+} from "./field-focus";
 import { MemberPicker, type PickerMode } from "./member-picker";
 import {
   EARLIEST_JOINING_DATE,
@@ -43,6 +51,12 @@ import {
   validateNotes,
   validatePhoneNumber,
 } from "./validation";
+
+/** The input a `TextField` wraps, which the Next key hands focus to. */
+type FieldInput = ComponentRef<typeof TextInput>;
+
+/** What the return key shows and does, for one field in the Next chain. */
+type SubmitChain = Pick<TextFieldProps, "returnKeyType" | "submitBehavior">;
 
 type FieldErrors = {
   name?: string | null;
@@ -87,6 +101,30 @@ export default function AddMember() {
   const parent = useMember(parentId ?? undefined);
   const insets = useSafeAreaInsets();
   const isOnline = useIsOnline();
+  const keyboardInset = useKeyboardInset();
+
+  // One ref per field in the Next-key chain, so each field can hand focus onward.
+  const nameRef = useRef<FieldInput>(null);
+  const miLifestyleIdRef = useRef<FieldInput>(null);
+  const phoneNumberRef = useRef<FieldInput>(null);
+
+  /**
+   * Which return key a field shows, and whether pressing it also blurs.
+   *
+   * Only the key: what it focuses is wired on the field itself, because a ref may
+   * not be read while rendering. Both halves come from the one order in
+   * `field-focus`, so they cannot drift apart.
+   */
+  function submitChain(field: AddMemberField): SubmitChain {
+    return {
+      returnKeyType: returnKeyFor(ADD_MEMBER_FIELD_ORDER, field),
+      // "submit" leaves the keyboard up for the field being focused next. The last
+      // field keeps the default, which blurs and so dismisses the keyboard.
+      submitBehavior: nextField(ADD_MEMBER_FIELD_ORDER, field)
+        ? "submit"
+        : "blurAndSubmit",
+    };
+  }
 
   const parentName = parent.data?.name ?? null;
   const takenPositions = {
@@ -226,10 +264,13 @@ export default function AddMember() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    // The screen gives up the keyboard's own height at the bottom, which shrinks the
+    // scroll viewport and carries the footer up with it. This used to be left to
+    // `adjustResize`, but the edge-to-edge window no longer shrinks for the keyboard,
+    // so nothing moved and the keyboard covered the Save button and the fields near
+    // it (QA defect D1). See `useKeyboardInset` for why the measurement is taken from
+    // the keyboard rather than from `KeyboardAvoidingView`.
+    <View style={[styles.screen, { paddingBottom: keyboardPadding(keyboardInset) }]}>
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
@@ -250,6 +291,7 @@ export default function AddMember() {
           subtitle="Who you are adding to your team"
         >
           <TextField
+            ref={nameRef}
             label="Full name"
             value={name}
             onChangeText={(value) => {
@@ -261,9 +303,11 @@ export default function AddMember() {
             autoCorrect={false}
             maxLength={MEMBER_LIMITS.name}
             error={errors.name}
-            returnKeyType="next"
+            {...submitChain("name")}
+            onSubmitEditing={() => miLifestyleIdRef.current?.focus()}
           />
           <TextField
+            ref={miLifestyleIdRef}
             label="Mi Lifestyle ID"
             value={miLifestyleId}
             onChangeText={(value) => {
@@ -276,8 +320,11 @@ export default function AddMember() {
             maxLength={MEMBER_LIMITS.miLifestyleId}
             error={errors.miLifestyleId}
             hint="Exactly 10 digits, as issued. Leading zeros are kept."
+            {...submitChain("miLifestyleId")}
+            onSubmitEditing={() => phoneNumberRef.current?.focus()}
           />
           <TextField
+            ref={phoneNumberRef}
             label="Phone number"
             value={phoneNumber}
             onChangeText={(value) => {
@@ -289,6 +336,7 @@ export default function AddMember() {
             maxLength={MEMBER_LIMITS.phoneNumber}
             error={errors.phoneNumber}
             optional
+            {...submitChain("phoneNumber")}
           />
         </FormSection>
 
@@ -385,7 +433,15 @@ export default function AddMember() {
         </FormSection>
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
+      <View
+        style={[
+          styles.footer,
+          {
+            paddingBottom:
+              footerSafeAreaInset(keyboardInset, insets.bottom) + spacing.md,
+          },
+        ]}
+      >
         {/* Registering a member is a structural change to the team, and V1 never queues
             one: see `OfflineWriteBlock`. */}
         {isOnline ? null : <OfflineWriteBlock action="Registering a member" />}
@@ -435,7 +491,7 @@ export default function AddMember() {
           onDismiss={() => setDatePickerOpen(false)}
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -628,10 +684,10 @@ function MemberSaved({
             icon="person"
             variant="secondary"
             onPress={() =>
-              router.replace({ pathname: "/members/[id]", params: { id: member.id } })
+              openCreatedMember(member.id)
             }
           />
-          <Button label="Back to team" variant="ghost" onPress={() => router.back()} />
+          <Button label="Back to team" variant="ghost" onPress={() => goBack()} />
         </View>
       </ScrollView>
     </View>

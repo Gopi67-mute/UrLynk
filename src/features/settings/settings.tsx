@@ -169,6 +169,24 @@ export default function Settings() {
           </Text>
         ) : null}
       </View>
+
+      {/* Last child of the scrolling content, so it ends the page rather than
+          sitting over the tab bar, which the layout keeps below this screen. */}
+      <View
+        accessible
+        accessibilityLabel="Developed by Team JD. UrLynk, Growing Together."
+        style={styles.credit}
+      >
+        <Text maxFontSizeMultiplier={1.2} style={styles.creditLead}>
+          Developed by
+        </Text>
+        <Text maxFontSizeMultiplier={1.2} style={styles.creditName}>
+          Team JD
+        </Text>
+        <Text maxFontSizeMultiplier={1.2} style={styles.creditTagline}>
+          UrLynk · Growing Together
+        </Text>
+      </View>
     </TabScreen>
   );
 }
@@ -363,6 +381,32 @@ const styles = StyleSheet.create({
   error: {
     ...typography.bodySmall,
     color: statusColors.error.text,
+    textAlign: "center",
+  },
+  // The screen's gap already separates this from Sign Out; the small extra
+  // margin keeps the credit from reading as part of that block.
+  credit: {
+    alignItems: "center",
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.base,
+  },
+  creditLead: {
+    ...typography.caption,
+    color: colors.ui.textSecondary,
+    textAlign: "center",
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+  },
+  creditName: {
+    ...typography.h4,
+    fontFamily: fontFamily.semiBold,
+    color: colors.interaction.primary,
+    textAlign: "center",
+  },
+  creditTagline: {
+    ...typography.caption,
+    color: colors.ui.textSecondary,
     textAlign: "center",
   },
 });

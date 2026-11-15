@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type ComponentRef, type Ref } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { Icon } from "@/components/icon";
 import {
@@ -23,6 +23,11 @@ export type TextFieldProps = {
   hint?: string;
   optional?: boolean;
   multiline?: boolean;
+  /**
+   * The underlying input, so the field before this one can hand it focus when its
+   * Next key is pressed. See `features/members/field-focus`.
+   */
+  ref?: Ref<ComponentRef<typeof TextInput>>;
 } & Pick<
   TextInputProps,
   | "placeholder"
@@ -33,6 +38,9 @@ export type TextFieldProps = {
   | "maxLength"
   | "returnKeyType"
   | "onSubmitEditing"
+  // Whether the return key also blurs. A field handing focus onward needs "submit",
+  // which keeps the keyboard up; the last one keeps the default and so dismisses it.
+  | "submitBehavior"
   | "textContentType"
 >;
 
@@ -45,6 +53,7 @@ export function TextField({
   hint,
   optional = false,
   multiline = false,
+  ref,
   ...inputProps
 }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
@@ -68,6 +77,7 @@ export function TextField({
       </View>
 
       <TextInput
+        ref={ref}
         value={value}
         onChangeText={onChangeText}
         onFocus={() => setFocused(true)}

@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { isApiError } from "@/api/client";
@@ -24,7 +24,7 @@ import {
 } from "@/features/members/deletion-plan";
 import { useConfirmMemberDeletion, useMemberDeletionPlan } from "@/hooks/use-members";
 import { useIsOnline } from "@/lib/connectivity";
-import { openEditProfile } from "@/lib/navigation";
+import { canGoBack, goBack, openEditProfile } from "@/lib/navigation";
 import {
   colors,
   componentTokens,
@@ -95,7 +95,7 @@ export default function MemberDeleteScreen() {
   }
 
   function back() {
-    if (router.canGoBack()) router.back();
+    if (canGoBack()) goBack();
   }
 
   function run(reviewed: MemberDeletionPlan) {
@@ -113,8 +113,8 @@ export default function MemberDeleteScreen() {
         // The member no longer exists, so neither does the screen that describes them.
         // Going back twice leaves their detail screen behind as well.
         onSuccess: () => {
-          if (router.canGoBack()) router.back();
-          if (router.canGoBack()) router.back();
+          if (canGoBack()) goBack();
+          if (canGoBack()) goBack();
         },
         onError: (error) => {
           if (!isApiError(error)) {
@@ -446,7 +446,7 @@ function PlanUnavailable({
         <Button
           label="Go Back"
           variant="secondary"
-          onPress={() => router.canGoBack() && router.back()}
+          onPress={() => canGoBack() && goBack()}
         />
       </View>
     );

@@ -1,15 +1,14 @@
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
-import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
-import { useCallback, useState } from "react";
+import { Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
+import { useCallback, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,10 +21,13 @@ import { ErrorState } from "@/components/error-state";
 import { Icon, type IconName } from "@/components/icon";
 import { OfflineWriteBlock } from "@/components/offline-block";
 import { Skeleton } from "@/components/skeleton";
-import { FieldShell, TextField } from "@/components/text-field";
+import { FieldShell, TextField, type TextFieldProps } from "@/components/text-field";
 import { useMember, useMemberPhoto, useSaveMemberPhoto, useUpdateMember } from "@/hooks/use-members";
 import { useIsOnline } from "@/lib/connectivity";
+import { useKeyboardInset } from "@/lib/keyboard-inset";
+import { footerSafeAreaInset, keyboardPadding } from "@/lib/keyboard-state";
 import { formatIsoDate, initialsFor, toIsoDate } from "@/lib/names";
+import { goBack } from "@/lib/navigation";
 import { pickProfilePhoto } from "@/lib/profile-photo";
 import {
   colors,
@@ -36,6 +38,12 @@ import {
   statusColors,
   typography,
 } from "@/theme";
+import {
+  EDIT_MEMBER_FIELD_ORDER,
+  nextField,
+  returnKeyFor,
+  type EditMemberField,
+} from "./field-focus";
 import { MemberPicker } from "./member-picker";
 import {
   changedFields,
@@ -54,6 +62,12 @@ import {
 } from "./validation";
 
 type FieldErrors = Partial<Record<keyof ProfileForm, string | null>>;
+
+/** The input a `TextField` wraps, which the Next key hands focus to. */
+type FieldInput = ComponentRef<typeof TextInput>;
+
+/** What the return key shows and does, for one field in the Next chain. */
+type SubmitChain = Pick<TextFieldProps, "returnKeyType" | "submitBehavior">;
 
 /** A photo chosen but not yet saved, shown as a preview. */
 type PendingPhoto = { previewUri: string; data: string; contentType: string };
@@ -133,6 +147,30 @@ function EditForm({ member }: { member: MemberDetail }) {
   const storedPhoto = useMemberPhoto(member.id, member.photo_updated_at);
   const insets = useSafeAreaInsets();
   const isOnline = useIsOnline();
+  const keyboardInset = useKeyboardInset();
+
+  // One ref per field in the Next-key chain, so each field can hand focus onward.
+  const nameRef = useRef<FieldInput>(null);
+  const phoneNumberRef = useRef<FieldInput>(null);
+  const miLifestyleIdRef = useRef<FieldInput>(null);
+
+  /**
+   * Which return key a field shows, and whether pressing it also blurs.
+   *
+   * Only the key: what it focuses is wired on the field itself, because a ref may
+   * not be read while rendering. Both halves come from the one order in
+   * `field-focus`, so they cannot drift apart.
+   */
+  function submitChain(field: EditMemberField): SubmitChain {
+    return {
+      returnKeyType: returnKeyFor(EDIT_MEMBER_FIELD_ORDER, field),
+      // "submit" leaves the keyboard up for the field being focused next. The last
+      // field keeps the default, which blurs and so dismisses the keyboard.
+      submitBehavior: nextField(EDIT_MEMBER_FIELD_ORDER, field)
+        ? "submit"
+        : "blurAndSubmit",
+    };
+  }
 
   const isLeader = member.is_root;
   const isSaving = update.isPending || savePhoto.isPending;
@@ -292,10 +330,10 @@ function EditForm({ member }: { member: MemberDetail }) {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    // The screen gives up the keyboard's own height, for the same reason as Add
+    // Member: the edge-to-edge window no longer shrinks for the keyboard, so
+    // `adjustResize` alone moved nothing (QA defect D1). See `useKeyboardInset`.
+    <View style={[styles.screen, { paddingBottom: keyboardPadding(keyboardInset) }]}>
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
@@ -342,6 +380,9 @@ function EditForm({ member }: { member: MemberDetail }) {
           ) : null}
 
           <TextField
+            ref={nameRef}
+            {...submitChain("name")}
+            onSubmitEditing={() => phoneNumberRef.current?.focus()}
             label={isLeader ? "Preferred name" : "Full name"}
             value={form.name}
             onChangeText={(value) => set("name", value)}
@@ -357,6 +398,9 @@ function EditForm({ member }: { member: MemberDetail }) {
             }
           />
           <TextField
+            ref={phoneNumberRef}
+            {...submitChain("phoneNumber")}
+            onSubmitEditing={() => miLifestyleIdRef.current?.focus()}
             label="Phone number"
             value={form.phoneNumber}
             onChangeText={(value) => set("phoneNumber", value)}
@@ -374,6 +418,8 @@ function EditForm({ member }: { member: MemberDetail }) {
           subtitle="Mi Lifestyle details on record"
         >
           <TextField
+            ref={miLifestyleIdRef}
+            {...submitChain("miLifestyleId")}
             label="Mi Lifestyle ID"
             value={form.miLifestyleId}
             onChangeText={(value) => set("miLifestyleId", value)}
@@ -452,7 +498,15 @@ function EditForm({ member }: { member: MemberDetail }) {
         ) : null}
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
+      <View
+        style={[
+          styles.footer,
+          {
+            paddingBottom:
+              footerSafeAreaInset(keyboardInset, insets.bottom) + spacing.md,
+          },
+        ]}
+      >
         {isOnline ? null : <OfflineWriteBlock action="Saving a profile" />}
         <Button
           label="Save Changes"
@@ -472,7 +526,7 @@ function EditForm({ member }: { member: MemberDetail }) {
           label="Cancel"
           variant="ghost"
           disabled={isSaving}
-          onPress={() => router.back()}
+          onPress={() => goBack()}
         />
       </View>
 
@@ -503,7 +557,7 @@ function EditForm({ member }: { member: MemberDetail }) {
           onDismiss={() => setDatePickerOpen(false)}
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

@@ -11,6 +11,7 @@ import materialSymbols from "expo-symbols/androidWeights/regular";
 import { deviceHeldSession, rememberSession } from "@/auth/session-hint";
 import { QueryProvider } from "@/query/query-provider";
 import { installConnectivityWatch } from "@/lib/connectivity";
+import { useNavigationBinding } from "@/lib/navigation";
 import { startupGate } from "@/lib/startup-gate";
 import { startupTrace } from "@/lib/startup-trace";
 import { colors } from "@/theme/colors";
@@ -70,6 +71,11 @@ function releaseSplash(): void {
 function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { isLoaded, isSignedIn } = useAuth();
   const [authLoadTimedOut, setAuthLoadTimedOut] = useState(false);
+
+  // Point the imperative helpers in `lib/navigation` at this navigation tree. Must run
+  // unconditionally, above the holding-screen return below, so the binding is renewed on
+  // every mount — including the remount an Android configuration change forces.
+  useNavigationBinding();
 
   // Read synchronously, before the first frame, and kept for the whole launch: whether
   // this device could be holding a session decides whether the public shell has to wait

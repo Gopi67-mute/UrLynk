@@ -1,4 +1,3 @@
-import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
   Image,
@@ -10,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { openAuth } from "@/lib/navigation";
 import {
   colors,
   componentTokens,
@@ -182,7 +182,7 @@ export default function Onboarding() {
         <TouchableOpacity
           activeOpacity={0.85}
           accessibilityRole="button"
-          onPress={() => router.push("/auth")}
+          onPress={() => openAuth()}
           style={styles.cta}
         >
           <Text style={styles.ctaLabel}>Get Started →</Text>

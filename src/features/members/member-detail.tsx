@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -26,6 +26,8 @@ import { useDeleteMember, useMember, useMemberChildren, useMemberPhoto } from "@
 import { useScreenStatus } from "@/hooks/use-screen-state";
 import { formatIsoDate, initialsFor } from "@/lib/names";
 import {
+  canGoBack,
+  goBack,
   openAddMember,
   openDeleteMember,
   openEditProfile,
@@ -323,7 +325,7 @@ function DeleteMember({ member }: { member: Member }) {
     remove.mutate(undefined, {
       onSuccess: () => {
         // Back to wherever they came from — the team, a branch, or search.
-        if (router.canGoBack()) router.back();
+        if (canGoBack()) goBack();
       },
       onError: (error) => {
         if (!isApiError(error)) {
